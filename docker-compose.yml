@@ -1,0 +1,34 @@
+name: linux-backup
+
+services:
+  # Small shop server: nginx and MariaDB on Rocky Linux 9. Cron runs the backup every night.
+  app01:
+    build: ./app01
+    hostname: app01
+    volumes:
+      - ./scripts:/opt/backup:ro
+      - app01-db:/var/lib/mysql
+      - app01-backup:/backup
+      - keys:/keys
+    tmpfs:
+      - /mnt/small-disk:size=20m   # only for the "backup disk is full" test
+    depends_on: [backup01]
+    healthcheck:
+      # healthy when the shop works, so "docker compose up --wait" waits for the database too
+      test: mysql shop -e 'select 1 from orders' > /dev/null && curl -sf http://localhost/ > /dev/null
+      interval: 5s
+      retries: 20
+
+  # Second server that keeps copies of the backups, in case app01 or its disk is lost
+  backup01:
+    build: ./backup01
+    hostname: backup01
+    volumes:
+      - backup01-data:/srv/backups
+      - keys:/keys:ro
+
+volumes:
+  app01-db:
+  app01-backup:
+  backup01-data:
+  keys:
