@@ -1,4 +1,4 @@
-FROM rockylinux/rockylinux:9
+FROM rockylinux/rockylinux:9.9
 RUN dnf install -y nginx mariadb-server rsync openssh-clients cronie tar gzip findutils util-linux procps-ng \
     && dnf clean all
 # System time zone, the same as "timedatectl set-timezone" on a normal server.

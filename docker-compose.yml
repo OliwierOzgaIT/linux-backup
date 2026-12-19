@@ -9,7 +9,8 @@ services:
       - ./scripts:/opt/backup:ro
       - app01-db:/var/lib/mysql
       - app01-backup:/backup
-      - keys:/keys
+      - keys:/keys       # SSH key pair, the private key is only here
+      - pubkey:/pubkey   # only the public key, for backup01
     tmpfs:
       - /mnt/small-disk:size=20m   # only for the "backup disk is full" test
     depends_on: [backup01]
@@ -25,10 +26,11 @@ services:
     hostname: backup01
     volumes:
       - backup01-data:/srv/backups
-      - keys:/keys:ro
+      - pubkey:/keys:ro
 
 volumes:
   app01-db:
   app01-backup:
   backup01-data:
   keys:
+  pubkey:
