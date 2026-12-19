@@ -9,7 +9,7 @@ A Bash backup script for a small web shop server on Rocky Linux 9 (a free rebuil
 | `app01` | nginx with the shop page, MariaDB with the `shop` database, cron with the backup job |
 | `backup01` | SSH and rsync, keeps copies of the backups in `/srv/backups/app01` |
 
-Both are Rocky Linux 9 containers. `app01` logs in to `backup01` as the user `backup` with an SSH key.
+Both are Rocky Linux 9.9 containers. `app01` logs in to `backup01` as the user `backup` with an SSH key. The private key stays on `app01`, `backup01` only gets the public part.
 
 ## What the backup script does
 
@@ -98,6 +98,21 @@ OK    the missed backup reaches backup01 on the next run
 - **Full disk.** There is a 20 MB disk at `/mnt/small-disk` only for this test. With less free space than the limit, the script stops before starting: `ERROR: only 20 MB free in /mnt/small-disk, need at least 50`. I also filled it to 100% and turned the limit off to see what happens when tar runs out of space (see the problems below).
 - **Old backups.** I made folders that looked 10 and 5 days old on `app01`, and 40 and 20 days old on `backup01` (`touch -d "10 days ago"`). After the next run the 10 and 40 day old ones were gone and the others stayed.
 - **Cron.** A temporary entry that ran every minute, to check that the script also works from cron and not only from my shell.
+
+## Security choices
+
+This is a home lab, not a certified or audited system. I used CIS Controls v8.1, NIST CSF 2.0 and ISO/IEC 27001:2022 (Annex A) as a checklist, starting with basic cyber hygiene (CIS IG1). In NIST terms this lab is about Protect and Recover.
+
+| What I did | Why this way | Based on |
+|---|---|---|
+| Only root can open the backup folders on `app01`. On `backup01` they belong to the `backup` user, also with rights 700 | If someone breaks into the website as the user `nginx`, they still cannot read the customers from the database dump | CIS 11.3, NIST PR.DS-11, ISO A.8.13 |
+| Backups go to `backup01` only over SSH, and SSH checks the host key of `backup01` (`accept-new`, not `StrictHostKeyChecking no`) | The data is encrypted on the way. With the check turned off, any machine that answered as `backup01` would get the customer data without a warning. Now a changed host key stops the copy | CIS 3.10, NIST PR.DS-02, ISO A.8.24 |
+| The private SSH key is only on `app01`. `backup01` gets only the public key | Before, both servers mounted the same key folder, so `backup01` also had a copy of a private key it never uses. Every extra copy is one more place it can leak from | CIS 3.3, NIST PR.AA-05, ISO A.8.3 |
+| MariaDB has no network port, no anonymous account and no `test` database. Its root can only log in through the local socket, as the Linux root user | Nothing in the lab needs port 3306. By default MariaDB also creates an anonymous account with no password, so any user on `app01`, `nginx` too, could log in to the database. Now `nginx` gets "Access denied" | CIS 4.7, CIS 4.8, ISO A.8.9 |
+| Both images start from `rockylinux/rockylinux:9.9`, not just `9`, and all packages come from the Rocky repos | With only `9`, a rebuild could start from a newer release than the one I tested. Rocky Linux 9 gets security fixes until May 2032. MariaDB 10.5 and nginx 1.20 look old, but they are the default versions of RHEL 9 and get fixes for its whole life | CIS 2.2, NIST PR.PS-02, ISO A.8.8 |
+| `sshd` on `backup01` runs with `-e`, so its messages, failed logins too, go to `docker compose logs backup01` | A container has no syslog, so without `-e` a wrong key or a guessed user name would leave no trace. Backup errors go to `/var/log/backup.log` on `app01` | CIS 8.2, NIST PR.PS-04, ISO A.8.15 |
+
+**Not covered here:** a copy outside the building, encrypted backups, backups that `app01` cannot delete (its key can also remove old copies on `backup01`), and a host key that is known before the first connection (`accept-new` trusts `backup01` the first time it answers).
 
 ## Problems I ran into
 
